@@ -3301,7 +3301,15 @@ async function calDownloadPdf(){
     const pages=[...host.querySelectorAll('.pdfc-page')];
     for(let i=0;i<pages.length;i++){
       btn.textContent=`Ruošiamas PDF… ${i+1}/${pages.length}`;
-      const canvas=await html2canvas(pages[i],{scale:2,backgroundColor:'#FAF7F0',logging:false});
+      // Kopijuojant dokumentą praleidžiam visas kitas puslapio nuotraukas: html2canvas laukia kiekvienos
+      // be laiko limito, o Safari „tingiai" kraunamos feed/kalendoriaus nuotraukos paslėptoje kopijoje
+      // gali neužsikrauti niekada — tada PDF užstrigdavo ties „1/N".
+      const opts={scale:2,backgroundColor:'#FAF7F0',logging:false,
+        ignoreElements:el=>/^(IMG|VIDEO|IFRAME|PICTURE)$/.test(el.tagName)&&!host.contains(el)};
+      const canvas=await Promise.race([
+        html2canvas(pages[i],opts),
+        new Promise((_,rej)=>setTimeout(()=>rej(new Error('puslapio paruošimas užtruko per ilgai, bandyk dar kartą')),45000))
+      ]);
       if(i)pdf.addPage();
       pdf.addImage(canvas.toDataURL('image/jpeg',.92),'JPEG',0,0,W,H);
     }
